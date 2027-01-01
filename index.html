@@ -67,6 +67,7 @@ small{color:var(--cinza);font-size:12.5px}
 .btn.perigo{background:#fff;color:var(--erro);border:1.5px solid var(--erro)}
 .btn.mini{padding:7px 11px;font-size:13px;border-radius:10px}
 .btn.cheio{display:block;width:100%;margin-top:10px}
+.barra .btn:disabled{background:#6f6b78;border:1px solid #8e8a97;color:#e4e2e8;cursor:not-allowed}
 .acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .barra{position:fixed;left:0;right:0;bottom:calc(60px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--linha);padding:8px 12px;display:flex;gap:8px;justify-content:center;z-index:4}
 .barra .btn{flex:1;max-width:260px;padding:11px 6px;font-size:14px}
@@ -399,6 +400,7 @@ const contatos=()=>[[S.config.whatsapp,S.config.zapNome1||'Atendimento 1'],[S.co
 function textoContato(){const [t,id]=location.hash.slice(2).split('/'),p=t==='produto'&&prod(id);return p?`Olá! Tenho uma dúvida sobre: ${p.nome}`:'Olá! Vim pela loja e quero atendimento.'}
 const linkContato=c=>esc(`https://wa.me/${c.n}?text=${encodeURIComponent(textoContato())}`);
 function botaoChama(tela){
+  if(tela==='produto'&&prod(location.hash.split('/')[2])?.visivel===false)return '';
   const l=contatos(),cls='zapflut'+(tela==='produto'?' alto':'');
   if(l.length===1)return `<a class="${cls}" href="${linkContato(l[0])}" target="_blank" rel="noopener">Chama no WhatsApp</a>`;
   return `<button type="button" class="${cls}" data-a="${l.length?'chamar':'semzap'}">Chama no WhatsApp</button>`;
@@ -447,20 +449,20 @@ function lerVideo(a){
 const thumb=p=>p&&capaDe(p)?`<img class="thumb" src="${esc(capaDe(p))}" alt="">`:`<div class="thumb">${p?icoCat(p.categoria):'📦'}</div>`;
 
 /* ---------- loja ---------- */
-function selos(p){return `<div class="selos">${p.quantidade<1?'<span class="selo fim">Esgotado</span>':''}${emPromo(p)?`<span class="selo promo">-${Math.round((1-p.preco_promo/p.preco_venda)*100)}% promoção</span>`:''}${novo(p)?'<span class="selo">Novidade</span>':''}${logado&&p.visivel===false?'<span class="selo">Desativado</span>':''}</div>`}
+function selos(p){return `<div class="selos">${p.visivel===false?'<span class="selo fim">Indisponível</span>':p.quantidade<1?'<span class="selo fim">Esgotado</span>':''}${emPromo(p)?`<span class="selo promo">-${Math.round((1-p.preco_promo/p.preco_venda)*100)}% promoção</span>`:''}${novo(p)?'<span class="selo">Novidade</span>':''}</div>`}
 const precoHTML=p=>`${emPromo(p)?`<s>${brl(p.preco_venda)}</s>`:''}${brl(preco(p))}`;
 function card(p){return `<a class="card" href="#/produto/${p.id}"><div class="foto">${capaDe(p)?`<img src="${esc(capaDe(p))}" alt="${esc(p.nome)}" loading="lazy">`:temVideo(p)?`<video src="${esc(midia(p.fotos.find(ehVideo)))}#t=0.1" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>`:icoCat(p.categoria)}${selos(p)}${temVideo(p)?'<span class="selo-video">▶ Vídeo</span>':''}</div><div class="info"><h3>${esc(p.nome)}</h3><div class="preco">${precoHTML(p)}</div>${S.config.mostrarQtd||logado?`<small>${p.quantidade>0?p.quantidade+(p.quantidade===1?' disponível':' disponíveis'):'Sem estoque'}</small>`:''}</div></a>`}
 /* tela "Vídeos": cada vídeo tem um botão que leva direto ao produto */
 const cardVideo=p=>p.fotos.filter(ehVideo).map(f=>{const c=capaDe(p);return `<article class="card"><video src="${esc(midia(f))}${c?'':'#t=0.1'}" ${c?`poster="${esc(c)}"`:''} controls playsinline preload="metadata" aria-label="Vídeo de ${esc(p.nome)}"></video><div class="info"><h3>${esc(p.nome)}</h3><div class="preco">${precoHTML(p)}</div><a class="btn cheio" href="#/produto/${p.id}">Ver produto</a></div></article>`}).join('');
 const addVideoHTML=()=>`<div class="caixa"><b>Adicionar vídeo</b> <small>(só o administrador vê)</small><label class="campo" style="margin-top:8px"><span>De qual produto?</span><select id="vprod">${opcoes(S.produtos.map(p=>[p.id,p.nome]),'')}</select></label><label class="campo" style="margin:0"><span>Escolha o vídeo (até ${videoMB} MB)</span><input type="file" accept="video/mp4,video/webm,video/quicktime" data-c="videoprod"></label></div>`;
 function tVideos(){
-  const l=S.produtos.filter(p=>(logado||p.visivel!==false)&&temVideo(p));
+  const l=S.produtos.filter(temVideo);
   return (logado&&S.produtos.length?addVideoHTML():'')+(l.length?`<div class="videos">${l.map(cardVideo).join('')}</div>`:'<div class="vazio">Ainda não há vídeos de produtos.</div>');
 }
 function grade(){
   const q=filtro.q.trim().toLowerCase();
-  const l=S.produtos.filter(p=>(logado||p.visivel!==false)&&(!filtro.cat||p.categoria===filtro.cat)&&(!q||(p.nome+' '+p.codigo).toLowerCase().includes(q))&&(filtro.tipo==='todos'||(filtro.tipo==='promo'?emPromo(p):novo(p))))
-    .sort((a,b)=>(a.quantidade<1)-(b.quantidade<1)||String(b.data_cadastro).localeCompare(a.data_cadastro));
+  const l=S.produtos.filter(p=>(!filtro.cat||p.categoria===filtro.cat)&&(!q||(p.nome+' '+p.codigo).toLowerCase().includes(q))&&(filtro.tipo==='todos'||(filtro.tipo==='promo'?emPromo(p):novo(p))))
+    .sort((a,b)=>(a.visivel===false||a.quantidade<1)-(b.visivel===false||b.quantidade<1)||String(b.data_cadastro).localeCompare(a.data_cadastro));
   if(l.length)return `<div class="grade">${l.map(card).join('')}</div>`;
   return `<div class="vazio">${S.produtos.length?'Nenhum produto encontrado com esse filtro.':logado?'Sua vitrine está vazia.<br><a class="btn cheio" href="#/cadastrar">Cadastrar primeira mercadoria</a>':'Ainda não há produtos na vitrine.'}</div>`;
 }
@@ -468,17 +470,17 @@ function tLoja(){const c=S.config;return `${c.banner?`<section class="banner" ${
   ${c.categorias.length?`<div class="cats">${[{icone:'✨',nome:''},...c.categorias].map(k=>`<button type="button" class="${filtro.tipo==='todos'&&filtro.cat===k.nome?'on':''}" data-a="cat" data-v="${esc(k.nome)}">${esc(k.nome||'Tudo')}</button>`).join('')}</div>`:''}
   ${chips('tipo',[['promo','Promoções'],['novo','Novidades']],filtro.tipo)}<div id="grade">${grade()}</div>`}
 function tProduto(id){
-  const p=prod(id);if(!p||(!logado&&p.visivel===false))return '<div class="vazio">Produto não encontrado.</div>';
+  const p=prod(id);if(!p)return '<div class="vazio">Produto não encontrado.</div>';
   const ficha=[['Código',p.codigo],['Categoria',p.categoria],['Cor',p.cor],['Tamanho',p.tamanho]].filter(x=>x[1]);
   return `<div class="galeria">${(p.fotos.length?p.fotos:['']).map(f=>`<div>${!f?icoCat(p.categoria):ehVideo(f)?`<video src="${esc(midia(f))}#t=0.1" controls playsinline preload="metadata" aria-label="Vídeo de ${esc(p.nome)}"></video>`:`<img src="${esc(f)}" alt="${esc(p.nome)}">`}</div>`).join('')}</div>
   ${p.fotos.length>1?`<p style="text-align:center;margin:-6px 0 10px"><small>Deslize para ver ${temVideo(p)?'as fotos e vídeos':`as ${p.fotos.length} fotos`}</small></p>`:''}
   <div class="caixa"><div class="preco" style="font-size:26px">${precoHTML(p)}</div><h1 style="font-size:19px;margin:6px 0">${esc(p.nome)}</h1>
-  <small>${p.quantidade<1?'Sem estoque no momento':S.config.mostrarQtd||logado?p.quantidade+' em estoque':'Disponível'}</small>
+  <small>${p.visivel===false?'Produto indisponível no momento':p.quantidade<1?'Sem estoque no momento':S.config.mostrarQtd||logado?p.quantidade+' em estoque':'Disponível'}</small>
   <dl class="ficha">${ficha.map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
   ${p.descricao?`<p style="margin-top:12px;white-space:pre-wrap">${esc(p.descricao)}</p>`:''}</div>
   ${logado?`<div class="caixa"><h3>Só você vê</h3><dl class="ficha"><dt>Preço de compra</dt><dd>${brl(p.preco_compra)}</dd><dt>Lucro por peça</dt><dd>${brl(preco(p)-p.preco_compra)}</dd><dt>Estoque mínimo</dt><dd>${p.estoque_minimo}</dd><dt>Fornecedor</dt><dd>${esc(p.fornecedor||'Não informado')}</dd><dt>Cadastrado em</dt><dd>${dataBR(p.data_cadastro)}</dd></dl>
     <div class="acoes">${botaoAtivo(p)}<a class="btn mini" href="#/cadastrar/${p.id}">Editar</a><button class="btn mini sec" data-a="mov" data-v="entrada" data-id="${p.id}">Entrada</button><button class="btn mini sec" data-a="mov" data-v="saida" data-id="${p.id}">Saída</button><button class="btn mini perigo" data-a="excluir" data-id="${p.id}">Excluir</button></div></div>`:''}
-  <div class="barra">${p.quantidade>0?`${botaoZap(`Olá! Tenho uma dúvida sobre: ${p.nome}${p.codigo?' (ref. '+p.codigo+')':''}`,'Conversar','sec')}<button class="btn" data-a="comprar" data-id="${p.id}">Comprar</button>`:botaoZap(`Olá! Quando volta o produto ${p.nome}?`,'Avise-me pelo WhatsApp')}</div>`;
+  <div class="barra">${p.visivel===false?'<button type="button" class="btn sec" disabled>Conversar</button><button type="button" class="btn" disabled>Comprar</button>':p.quantidade>0?`${botaoZap(`Olá! Tenho uma dúvida sobre: ${p.nome}${p.codigo?' (ref. '+p.codigo+')':''}`,'Conversar','sec')}<button class="btn" data-a="comprar" data-id="${p.id}">Comprar</button>`:botaoZap(`Olá! Quando volta o produto ${p.nome}?`,'Avise-me pelo WhatsApp')}</div>`;
 }
 
 /* ---------- login ---------- */
@@ -539,7 +541,7 @@ function tCadastrar(id){
   ${campo('Preço promocional (deixe vazio se não houver)','preco_promo',campoNum(v.preco_promo),'inputmode="decimal"')}
   <div class="duas">${campo('Quantidade disponível','quantidade',v.quantidade,'type="number" min="0" step="1" required')}${campo('Estoque mínimo','estoque_minimo',v.estoque_minimo,'type="number" min="0" step="1"')}</div>
   <div class="duas">${campo('Fornecedor','fornecedor',v.fornecedor)}${campo('Data de cadastro','data_cadastro',v.data_cadastro,'type="date" required')}</div>
-  <label class="check"><input type="checkbox" name="visivel" ${v.visivel!==false?'checked':''}>Produto ativo (aparece para os clientes)</label>
+  <label class="check"><input type="checkbox" name="visivel" ${v.visivel!==false?'checked':''}>Produto ativo (desmarcado: comprar e conversar ficam indisponíveis)</label>
   <button class="btn cheio">Salvar mercadoria</button></form>`;
 }
 const fotosHTML=()=>{const capa=rasc.fotos.findIndex(f=>!ehVideo(f));return rasc.fotos.map((f,i)=>ehVideo(f)
@@ -611,7 +613,7 @@ function tCategorias(){
 /* ---------- pedido ---------- */
 const K_CLI='loja-690f515d_cliente';
 let pedido=null;
-const itensPedido=()=>{const p=prod(pedido.id);return p&&p.quantidade>0&&(logado||p.visivel!==false)?[{p,q:pedido.q}]:[]};
+const itensPedido=()=>{const p=prod(pedido.id);return p&&p.quantidade>0&&p.visivel!==false?[{p,q:pedido.q}]:[]};
 const resumoPedido=()=>{const l=itensPedido();return l.map(({p,q})=>`<div class="lin"><span>${q}x ${esc(p.nome)}</span><span>${brl(preco(p)*q)}</span></div>`).join('')+`<div class="total"><span>Total</span><span>${brl(l.reduce((t,i)=>t+preco(i.p)*i.q,0))}</span></div>`};
 function painelPedido(){
   const c=ls.get(K_CLI)||{},p=prod(pedido.id);$('#aviso').hidden=true;
@@ -710,10 +712,10 @@ const ACOES={
     abrir(`<form data-f="palavra"><h2>Recuperar senha</h2>${campo('Sua palavra secreta','palavra','','type="password" required')}${campo('Nova senha','nova','','type="password" minlength="8" required')}<button class="btn cheio">Salvar nova senha</button><button type="button" class="btn sec cheio" data-a="fechar">Cancelar</button></form>`)},
   mov(tipo,id){const p=prod(id);abrir(`<form data-f="mov" data-id="${id}" data-v="${tipo}"><h2>${{entrada:'Entrada de mercadoria',saida:'Saída de mercadoria',ajuste:'Corrigir estoque'}[tipo]}</h2><p>${esc(p.nome)} tem ${p.quantidade} un.</p><br>${campo(tipo==='ajuste'?'Quantidade correta agora':'Quantidade','qtd','',`type="number" min="${tipo==='ajuste'?0:1}" step="1" required`)}${campo('Observação','obs')}<button class="btn cheio">Confirmar</button><button type="button" class="btn sec cheio" data-a="fechar">Cancelar</button></form>`)},
   async excluir(v,id){const p=prod(id);if(!confirm(`Excluir "${p.nome}"? O histórico de vendas é mantido.`))return;await gravar(()=>DB.excluir(id));aviso('Produto excluído.');location.hash.includes('produto/')?location.hash='#/produtos':render()},
-  comprar(v,id){if(!zapNumero())return ACOES.semzap();pedido={id,q:1};painelPedido()},
+  comprar(v,id){if(prod(id)?.visivel===false)return aviso('Produto indisponível no momento.',true);if(!zapNumero())return ACOES.semzap();pedido={id,q:1};painelPedido()},
   async criarcat(){const i=$('#catnova'),sel=$('form[data-f=produto] [name=categoria]'),nome=await criarCategoria(i.value);sel.add(new Option(nome,nome,true,true));i.value='';aviso('Categoria criada.')},
   async excluircat(v){const k=S.config.categorias[v];if(!k||!confirm(`Excluir a categoria "${k.nome}"? Os produtos dela continuam na loja, sem categoria.`))return;await gravar(()=>DB.mudarCategoria(k.nome,'',S.config.categorias.filter((c,n)=>n!==Number(v))));if(filtro.cat===k.nome)filtro.cat='';render();aviso('Categoria excluída.')},
-  async ativo(v,id){const ativar=prod(id).visivel===false;await gravar(()=>DB.ativar(id,ativar));render();aviso(ativar?'Produto ativado.':'Produto desativado.')},
+  async ativo(v,id){const ativar=prod(id).visivel===false;await gravar(()=>DB.ativar(id,ativar));render();aviso(ativar?'Produto ativado.':'Desativado: comprar e conversar ficam indisponíveis.')},
   tirafoto(v){rasc.fotos.splice(Number(v),1);$('#fotos').innerHTML=fotosHTML()},
   capa(v){rasc.fotos.unshift(...rasc.fotos.splice(Number(v),1));$('#fotos').innerHTML=fotosHTML()},
   tiraitem(v){venda.itens.splice(Number(v),1);render()},

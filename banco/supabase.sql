@@ -96,7 +96,8 @@ create policy ver_o_proprio on public.administradores for select to authenticate
 create policy ler_config on public.configuracoes for select to anon, authenticated using (true);
 create policy admin_edita_config on public.configuracoes for update to authenticated
   using ((select privado.is_admin())) with check ((select privado.is_admin()));
-create policy vitrine on public.produtos for select to anon using (visivel);
+-- produto desativado continua na vitrine, marcado como indisponível
+create policy vitrine on public.produtos for select to anon using (true);
 create policy admin_produtos on public.produtos for all to authenticated
   using ((select privado.is_admin())) with check ((select privado.is_admin()));
 create policy admin_movimentacoes on public.movimentacoes for all to authenticated
