@@ -313,6 +313,8 @@ const Local={
 
 /* ---------- Supabase ---------- */
 const PUB_COLS='id,nome,codigo,categoria,descricao,cor,tamanho,preco_venda,preco_promo,quantidade,data_cadastro,fotos,visivel';
+/* único login do painel: a tela pede só a senha */
+const EMAIL_ADM='admin@casadocombo.invalid';
 const Nuvem={
   sessao:ls.get('loja-690f515d_sessao'),
   guardar(j){this.sessao=j?{access_token:j.access_token,refresh_token:j.refresh_token,expira:Date.now()+(j.expires_in||3600)*1000}:null;ls.set('loja-690f515d_sessao',this.sessao)},
@@ -481,7 +483,6 @@ function tProduto(id){
 
 /* ---------- login ---------- */
 function tLogin(){return `<form class="caixa" data-f="login" style="max-width:420px;margin:20px auto"><h2 style="margin-top:0">Área do administrador</h2>
-  ${NUVEM?campo('E-mail','email',ls.get('loja-690f515d_email')||'','type="email" autocomplete="username" required'):''}
   ${campo('Senha','senha','','type="password" autocomplete="current-password" required')}
   <button class="btn cheio">Entrar</button><button type="button" class="btn sec cheio" data-a="esqueci">Esqueci a senha</button></form>`}
 
@@ -704,7 +705,7 @@ const ACOES={
   chamar(){abrir(`<h2>Chama no WhatsApp</h2><p>Escolha com quem falar:</p>${contatos().map(c=>`<a class="btn zap cheio" href="${linkContato(c)}" target="_blank" rel="noopener" data-a="fechar">${esc(c.r)}</a>`).join('')}<button type="button" class="btn sec cheio" data-a="fechar">Cancelar</button>`)},
   async sair(){fechar();if(NUVEM){try{await Nuvem.req('/auth/v1/logout',{method:'POST'})}catch{}Nuvem.guardar(null)}ss.set('loja-690f515d_logado',null);logado=false;venda=null;if(NUVEM){await Nuvem.carregar();renomear()}location.hash='#/loja';render()},
   esqueci(){
-    if(NUVEM)return abrir(`<form data-f="recuperar"><h2>Recuperar senha</h2>${campo('Seu e-mail','email',ls.get('loja-690f515d_email')||'','type="email" required')}<button class="btn cheio">Enviar link por e-mail</button><button type="button" class="btn sec cheio" data-a="fechar">Cancelar</button></form>`);
+    if(NUVEM)return abrir('<h2>Esqueci a senha</h2><p>Este login não usa e-mail. A senha nova é criada no painel do Supabase, por quem cuida do app.</p><button class="btn cheio" data-a="fechar">Entendi</button>');
     if(!S.auth||!S.auth.rec)return abrir('<h2>Recuperar senha</h2><p>Neste modo não há envio de e-mail, e nenhuma palavra secreta foi cadastrada. A recuperação por e-mail funciona depois de conectar o Supabase.</p><button class="btn cheio" data-a="fechar">Entendi</button>');
     abrir(`<form data-f="palavra"><h2>Recuperar senha</h2>${campo('Sua palavra secreta','palavra','','type="password" required')}${campo('Nova senha','nova','','type="password" minlength="8" required')}<button class="btn cheio">Salvar nova senha</button><button type="button" class="btn sec cheio" data-a="fechar">Cancelar</button></form>`)},
   mov(tipo,id){const p=prod(id);abrir(`<form data-f="mov" data-id="${id}" data-v="${tipo}"><h2>${{entrada:'Entrada de mercadoria',saida:'Saída de mercadoria',ajuste:'Corrigir estoque'}[tipo]}</h2><p>${esc(p.nome)} tem ${p.quantidade} un.</p><br>${campo(tipo==='ajuste'?'Quantidade correta agora':'Quantidade','qtd','',`type="number" min="${tipo==='ajuste'?0:1}" step="1" required`)}${campo('Observação','obs')}<button class="btn cheio">Confirmar</button><button type="button" class="btn sec cheio" data-a="fechar">Cancelar</button></form>`)},
@@ -751,9 +752,9 @@ const FORMS={
     abrir(`<h2>Falta só enviar</h2><p>Toque em enviar no WhatsApp. Se ele não abriu, use o botão abaixo.</p><a class="btn zap solido cheio" href="${esc(url)}" target="_blank" rel="noopener">Abrir o WhatsApp</a><button type="button" class="btn sec cheio" data-a="fechar">Fechar</button>`);
   },
   async login(d){
-    if(NUVEM){await Nuvem.entrar(d.email,d.senha)}
+    if(NUVEM){try{await Nuvem.entrar(EMAIL_ADM,d.senha)}catch(e){if(e.status===400)throw Error('Senha incorreta.');throw e}}
     else{const a=S.auth||EMB.auth;if(derivar(d.senha,a.sal)!==a.hash)throw Error('Senha incorreta.');ss.set('loja-690f515d_logado','1')}
-    logado=true;ls.set('loja-690f515d_email',d.email||null);if(NUVEM){await Nuvem.carregar();renomear()}location.hash='#/painel';render();
+    logado=true;if(NUVEM){await Nuvem.carregar();renomear()}location.hash='#/painel';render();
   },
   async recuperar(d){await Nuvem.bruto('/auth/v1/recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),{method:'POST',body:{email:d.email}});fechar();aviso('Se o e-mail estiver cadastrado, o link chega em instantes.')},
   async palavra(d){const a=S.auth;if(derivar(d.palavra,a.sal)!==a.rec)throw Error('Palavra secreta incorreta.');S.auth={sal:a.sal,hash:derivar(d.nova,a.sal),rec:a.rec,v:EMB.auth?.v};await salvarLocal();fechar();aviso('Senha trocada. Entre com a nova.')},

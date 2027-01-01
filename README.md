@@ -9,7 +9,7 @@ Site: https://casadocombo.github.io/CATALOGO/
 
 ## Entrar no painel
 
-Toque 8 vezes seguidas na logo.
+Toque 8 vezes seguidas na logo e digite a senha. Para trocar a senha: Menu > Configurações > Segurança.
 
 ## Banco de dados
 
