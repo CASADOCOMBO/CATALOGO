@@ -209,3 +209,47 @@ insert into public.configuracoes (id, dados) values (1, jsonb_build_object(
   'bannerTitulo', '', 'bannerTexto', 'Escolha e peça pelo WhatsApp',
   'whatsapp', '81998128969', 'zapNome1', 'atendimento', 'saudacao', 'Olá! Quero comprar:',
   'mostrarQtd', true, 'diasNovo', 15, 'categorias', '[]'::jsonb, 'catLimpa', true));
+
+-- Pedidos dos clientes (o cliente só envia; só o administrador lê e apaga)
+create table public.pedidos (
+  id uuid primary key default gen_random_uuid(),
+  data timestamptz not null default now(),
+  cliente text not null check (char_length(cliente) between 1 and 80),
+  bairro text not null check (char_length(bairro) between 1 and 80),
+  rua text not null check (char_length(rua) between 1 and 120),
+  numero text not null check (char_length(numero) between 1 and 20),
+  cidade text not null check (char_length(cidade) between 1 and 80),
+  uf text not null check (uf ~ '^[A-Z]{2}$'),
+  complemento text not null default '' check (char_length(complemento) <= 160),
+  produto_id uuid references public.produtos(id) on delete set null,
+  produto_nome text not null,
+  quantidade int not null check (quantidade between 1 and 10000),
+  total numeric(12,2) not null check (total >= 0)
+);
+create index on public.pedidos (data desc);
+create index on public.pedidos (produto_id);
+
+create function privado.preencher_pedido() returns trigger
+language plpgsql security invoker set search_path = ''
+as $$
+declare p record;
+begin
+  select nome, preco_venda, preco_promo, quantidade, visivel into p
+    from public.produtos where id = new.produto_id;
+  if not found or not p.visivel or p.quantidade < 1 then raise exception 'Produto indisponível no momento.'; end if;
+  if new.quantidade > p.quantidade then raise exception 'Escolha de 1 a %.', p.quantidade; end if;
+  new.produto_nome := p.nome;
+  new.total := new.quantidade * case when p.preco_promo > 0 and p.preco_promo < p.preco_venda then p.preco_promo else p.preco_venda end;
+  return new;
+end $$;
+create trigger preencher_pedido before insert on public.pedidos
+  for each row execute function privado.preencher_pedido();
+
+revoke all on public.pedidos from anon, authenticated;
+grant insert (cliente,bairro,rua,numero,cidade,uf,complemento,produto_id,quantidade) on public.pedidos to anon, authenticated;
+grant select, delete on public.pedidos to authenticated;
+alter table public.pedidos enable row level security;
+create policy cliente_envia_pedido on public.pedidos for insert to anon
+  with check (exists (select 1 from public.produtos p where p.id = produto_id and p.visivel));
+create policy admin_pedidos on public.pedidos for all to authenticated
+  using ((select privado.is_admin())) with check ((select privado.is_admin()));
