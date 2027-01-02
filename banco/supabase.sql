@@ -253,3 +253,30 @@ create policy cliente_envia_pedido on public.pedidos for insert to anon
   with check (exists (select 1 from public.produtos p where p.id = produto_id and p.visivel));
 create policy admin_pedidos on public.pedidos for all to authenticated
   using ((select privado.is_admin())) with check ((select privado.is_admin()));
+
+-- Horário de venda por produto (horário de Brasília)
+alter table public.produtos
+  add column hora_inicio time,
+  add column hora_fim time,
+  add constraint produtos_horario check (
+    (hora_inicio is null) = (hora_fim is null) and (hora_inicio is null or hora_inicio <> hora_fim));
+grant select (hora_inicio, hora_fim) on public.produtos to anon;
+
+create or replace function privado.preencher_pedido() returns trigger
+language plpgsql security invoker set search_path = ''
+as $$
+declare p record; agora time := (now() at time zone 'America/Sao_Paulo')::time;
+begin
+  select nome, preco_venda, preco_promo, quantidade, visivel, hora_inicio, hora_fim into p
+    from public.produtos where id = new.produto_id;
+  if not found or not p.visivel or p.quantidade < 1 then raise exception 'Produto indisponível no momento.'; end if;
+  if p.hora_inicio is not null and not (case
+       when p.hora_inicio < p.hora_fim then agora >= p.hora_inicio and agora < p.hora_fim
+       else agora >= p.hora_inicio or agora < p.hora_fim end) then
+    raise exception 'Produto fora do horário de venda.';
+  end if;
+  if new.quantidade > p.quantidade then raise exception 'Escolha de 1 a %.', p.quantidade; end if;
+  new.produto_nome := p.nome;
+  new.total := new.quantidade * case when p.preco_promo > 0 and p.preco_promo < p.preco_venda then p.preco_promo else p.preco_venda end;
+  return new;
+end $$;
